@@ -336,6 +336,7 @@ links, fetched out-of-band via `resources/read`, so they don't bloat the tool re
 | `MCP_MAX_SESSIONS` | `session.max_sessions` | `200` | Max total concurrent sessions |
 | `MCP_MAX_STREAMABLE_HTTP_SESSIONS` | `session.max_streamable_http_sessions` | `100` | Max Streamable HTTP sessions |
 | `MCP_MAX_SSE_SESSIONS` | `session.max_sse_sessions` | `50` | Max legacy SSE sessions |
+| `MCP_SESSION_TIMEOUT` | — | `30m` | Idle timeout for HTTP sessions (`"30m"`, `"8h"`, or ms). `0` disables idle reaping. Env only. |
 
 ## Logging
 
