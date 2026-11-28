@@ -4,7 +4,7 @@ import "../utils/polyfills.js";
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canCreateResource } from "./komodo-identity.js";
+import { canCreateResource, komodoAuthInfo } from "./komodo-identity.js";
 import type { KomodoIdentity, CreatableResourceType } from "./komodo-identity.js";
 
 // ============================================================================
@@ -86,4 +86,28 @@ test("a Write permission on some resource does not by itself grant creation", ()
   const writer = identity({ resourcePermissions: { Stack: "Write" } });
   assert.equal(canCreateResource(writer, "Alerter"), "deny");
   assert.equal(canCreateResource(writer, "Server"), "deny");
+});
+
+// ============================================================================
+// Access-token lifetime. `expiresAt` is what the bearer middleware enforces, so
+// it must follow the configured TTL rather than a fixed hour.
+// ============================================================================
+
+const ttlCtx = {
+  scopes: [],
+  identity: { komodoUserId: "u1", username: "jono", isAdmin: false, provider: "local", komodoJwt: "jwt" },
+} as unknown as Parameters<typeof komodoAuthInfo>[0];
+
+test("komodoAuthInfo defaults expiresAt to one hour", () => {
+  const before = Math.floor(Date.now() / 1000);
+  const info = komodoAuthInfo(ttlCtx, "jwt");
+  assert.ok(info.expiresAt !== undefined);
+  assert.ok(info.expiresAt >= before + 3600 && info.expiresAt <= before + 3602);
+});
+
+test("komodoAuthInfo sets expiresAt from the given TTL", () => {
+  const before = Math.floor(Date.now() / 1000);
+  const info = komodoAuthInfo(ttlCtx, "jwt", undefined, 24 * 60 * 60_000);
+  assert.ok(info.expiresAt !== undefined);
+  assert.ok(info.expiresAt >= before + 86_400 && info.expiresAt <= before + 86_402);
 });

@@ -283,13 +283,14 @@ export async function buildKomodoContext(
  * @param ctx - The resolved session context
  * @param token - Token string recorded on AuthInfo (upstream access token, or the Komodo JWT)
  * @param email - Optional email to attach to the bound identity (from OAuth userinfo)
+ * @param ttlMs - Access-token lifetime in milliseconds (MCP_AUTH_TOKEN_TTL). Default: one hour
  */
-export function komodoAuthInfo(ctx: KomodoSessionContext, token: string, email?: string): AuthInfo {
+export function komodoAuthInfo(ctx: KomodoSessionContext, token: string, email?: string, ttlMs = 3_600_000): AuthInfo {
   return {
     token,
     clientId: ctx.identity.komodoUserId,
     scopes: [...ctx.scopes],
-    expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    expiresAt: Math.floor((Date.now() + ttlMs) / 1000),
     extra: komodoIdentity.write({ ...ctx.identity, ...(email && { email }) }),
   };
 }

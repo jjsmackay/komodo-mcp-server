@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { config, registerKomodoConfigSection, resolveKomodoConfig } from "./env.js";
+import { appEnvSchema, config, registerKomodoConfigSection, resolveKomodoConfig } from "./env.js";
 
 // Point the framework config loader at a temp file. env.js's import-time parse is env-only;
 // the file is read only when resolveKomodoConfig() → getFrameworkConfig() runs (in the tests),
@@ -46,4 +46,14 @@ test("environment variables override config-file values (env > file)", () => {
   assert.equal(config.MCP_RESOURCE_MAX_ENTRIES, 99); // env wins over file(42)
   assert.equal(config.MCP_CONFIRM_DESTRUCTIVE, true); // env wins over file(false)
   assert.deepEqual(config.MCP_TOOLS_ALLOWED_CATEGORIES, ["server", "stack"]); // no env → file still applies
+});
+
+test("MCP_AUTH_TOKEN_TTL defaults to one hour and accepts durations", () => {
+  assert.equal(appEnvSchema.parse({}).MCP_AUTH_TOKEN_TTL, 3_600_000);
+  assert.equal(appEnvSchema.parse({ MCP_AUTH_TOKEN_TTL: "24h" }).MCP_AUTH_TOKEN_TTL, 86_400_000);
+});
+
+test("MCP_AUTH_TOKEN_TTL rejects values under one minute", () => {
+  assert.throws(() => appEnvSchema.parse({ MCP_AUTH_TOKEN_TTL: "0" }));
+  assert.throws(() => appEnvSchema.parse({ MCP_AUTH_TOKEN_TTL: "30s" }));
 });

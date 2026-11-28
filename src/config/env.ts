@@ -88,6 +88,13 @@ export const appEnvSchema = z.object({
    */
   MCP_SESSION_TIMEOUT: durationSchema("30m").pipe(z.number().int().nonnegative()),
 
+  /**
+   * Lifetime of access tokens issued by the local Komodo login. Accepts durations ('1h', '24h')
+   * or ms; minimum one minute. The Komodo JWT behind the token still expires on Komodo Core's
+   * own `jwt_ttl`, so values above that have no effect. Default: '1h'
+   */
+  MCP_AUTH_TOKEN_TTL: durationSchema("1h").pipe(z.number().int().min(60_000)),
+
   /** TTL for ephemeral info/inspect resources. Accepts durations ('15m') or ms. Default: '15m' */
   MCP_RESOURCE_TTL_INFO: durationSchema("15m").pipe(z.number().int().positive()),
 

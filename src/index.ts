@@ -38,6 +38,7 @@ import { configureKomodoConnections, stopKomodoConnections, resolveAuth, KomodoC
 import { AuthenticationError } from "./errors/index.js";
 import { buildKomodoContext, komodoAuthInfo } from "./auth/komodo-identity.js";
 import { komodoLoginPage } from "./auth/login.js";
+import { withAccessTokenTtl } from "./auth/token-ttl.js";
 import { resolveScrubOptions } from "./utils/redact.js";
 
 // Side-effect imports — register all tools in the global registry
@@ -136,7 +137,12 @@ if (authActive) {
         verify: async (username, password) => {
           try {
             const jwt = await KomodoClient.loginForJwt(url, username, password);
-            return komodoAuthInfo(await buildKomodoContext(url, jwt, "local"), jwt);
+            return komodoAuthInfo(
+              await buildKomodoContext(url, jwt, "local"),
+              jwt,
+              undefined,
+              config.MCP_AUTH_TOKEN_TTL,
+            );
           } catch (err) {
             if (err instanceof AuthenticationError) return null; // bad credentials / disabled → reject
             throw err; // unexpected (e.g. Komodo unreachable) → surfaced as a server error
@@ -144,11 +150,18 @@ if (authActive) {
         },
       };
 
-      const { provider, callbackHandler, localLoginHandler } = await createOAuthProvider([], {
+      const {
+        provider: baseProvider,
+        callbackHandler,
+        localLoginHandler,
+      } = await createOAuthProvider([], {
         serverUrl: mcpServerUrl,
         localLogin,
         renderLoginPage: komodoLoginPage,
+        tokenTtlMs: config.MCP_AUTH_TOKEN_TTL,
       });
+      // Framework 1.2.x hardcodes expires_in=3600; advertise the configured lifetime instead.
+      const provider = withAccessTokenTtl(baseProvider, config.MCP_AUTH_TOKEN_TTL);
 
       authConfig = {
         enabled: true,
