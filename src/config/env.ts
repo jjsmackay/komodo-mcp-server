@@ -51,6 +51,12 @@ export const appEnvSchema = z.object({
   /** API request timeout. Accepts human-readable durations ('30s', '1m') or plain milliseconds. Default: '30s' */
   API_TIMEOUT_MS: durationSchema("30s").pipe(z.number().int().positive()),
 
+  /**
+   * Idle timeout for HTTP MCP sessions. Accepts durations ('30m', '8h') or ms.
+   * `0` disables idle reaping entirely. Ignored for stdio. Default: '30m'
+   */
+  MCP_SESSION_TIMEOUT: durationSchema("30m").pipe(z.number().int().nonnegative()),
+
   /** TTL for ephemeral info/inspect resources. Accepts durations ('15m') or ms. Default: '15m' */
   KOMODO_RESOURCE_TTL_INFO: durationSchema("15m").pipe(z.number().int().positive()),
 

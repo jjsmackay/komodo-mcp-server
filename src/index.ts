@@ -59,6 +59,9 @@ const { start } = createServer({
     serviceLabel: "komodo",
   },
 
+  // MCP_SESSION_TIMEOUT=0 stops the idle reaper; heartbeats still close dead SSE streams.
+  session: config.MCP_SESSION_TIMEOUT === 0 ? { cleanupIntervalMs: 0 } : { timeoutMs: config.MCP_SESSION_TIMEOUT },
+
   shutdown: {
     timeoutMs: 10_000,
     forceExitOnTimeout: true,
