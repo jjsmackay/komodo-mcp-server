@@ -46,6 +46,10 @@ export {
   resolveScrubOptions,
 } from "./redact.js";
 
+// --- Safe writes for masked config ---
+export { assertNoRedactionMarker, applyTextEdits } from "./masked-write.js";
+export type { TextEdit } from "./masked-write.js";
+
 // --- Resource Links (ephemeral session-bound payloads) ---
 export { tryRegisterResource } from "./resource-link.js";
 export type { ResourceCategory, ResourceLinkContext, RegisterResourceOptions } from "./resource-link.js";

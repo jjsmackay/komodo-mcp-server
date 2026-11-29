@@ -24,6 +24,7 @@ import { ToolCategories, ToolScopes, config } from "../config/index.js";
 import { AppErrorFactory } from "../errors/index.js";
 import {
   requireClient,
+  assertNoRedactionMarker,
   requireKomodoPermission,
   requireKomodoCreatePermission,
   requireDestructiveConfirmation,
@@ -323,6 +324,7 @@ export const applySwarmTool = defineTool({
   _meta: { category: ToolCategories.SWARM },
   requiredScopes: [ToolScopes.ADMIN],
   handler: async (args, { abortSignal }) => {
+    assertNoRedactionMarker(args);
     const komodo = requireClient();
     await requireSwarmSupport();
     if (args.action === "create") {

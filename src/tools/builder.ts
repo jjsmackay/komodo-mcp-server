@@ -19,6 +19,7 @@ import { ToolCategories, ToolScopes, config } from "../config/index.js";
 import { AppErrorFactory } from "../errors/index.js";
 import {
   requireClient,
+  assertNoRedactionMarker,
   requireKomodoPermission,
   requireKomodoCreatePermission,
   requireDestructiveConfirmation,
@@ -138,6 +139,7 @@ export const applyBuilderTool = defineTool({
   _meta: { category: ToolCategories.BUILDER },
   requiredScopes: [ToolScopes.ADMIN],
   handler: async (args, { abortSignal }) => {
+    assertNoRedactionMarker(args);
     const komodo = requireClient();
     if (args.action === "create") {
       requireKomodoCreatePermission("Builder");

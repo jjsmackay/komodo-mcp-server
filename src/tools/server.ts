@@ -27,6 +27,7 @@ import {
 } from "./schemas/index.js";
 import {
   requireClient,
+  assertNoRedactionMarker,
   requireKomodoPermission,
   requireKomodoCreatePermission,
   requireDestructiveConfirmation,
@@ -163,6 +164,7 @@ export const applyServerTool = defineTool({
   _meta: { category: ToolCategories.SERVER },
   requiredScopes: [ToolScopes.ADMIN],
   handler: async (args, { abortSignal }) => {
+    assertNoRedactionMarker(args);
     const komodo = requireClient();
     if (args.action === "create") {
       requireKomodoCreatePermission("Server");

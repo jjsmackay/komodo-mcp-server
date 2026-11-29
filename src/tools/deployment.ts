@@ -19,6 +19,7 @@ import { PARAM_DESCRIPTIONS, ToolCategories, ToolScopes, config } from "../confi
 import { AppErrorFactory } from "../errors/index.js";
 import {
   requireClient,
+  assertNoRedactionMarker,
   requireKomodoPermission,
   requireKomodoCreatePermission,
   requireDestructiveConfirmation,
@@ -139,6 +140,7 @@ export const applyDeploymentTool = defineTool({
   _meta: { category: ToolCategories.DEPLOYMENT },
   requiredScopes: [ToolScopes.ADMIN],
   handler: async (args, { abortSignal }) => {
+    assertNoRedactionMarker(args);
     const komodo = requireClient();
     if (args.action === "create") {
       requireKomodoCreatePermission("Deployment");

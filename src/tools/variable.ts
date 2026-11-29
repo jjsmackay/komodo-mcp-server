@@ -20,6 +20,7 @@ import { ToolCategories, ToolScopes } from "../config/index.js";
 import { AppErrorFactory } from "../errors/index.js";
 import {
   requireClient,
+  assertNoRedactionMarker,
   requireKomodoAdmin,
   recordAffected,
   requireDestructiveConfirmation,
@@ -126,6 +127,7 @@ export const applyVariableTool = defineTool({
   _meta: { category: ToolCategories.VARIABLE },
   requiredScopes: [ToolScopes.ADMIN],
   handler: async (args, { abortSignal }) => {
+    assertNoRedactionMarker(args);
     const komodo = requireClient();
     // Komodo Core rejects every non-admin Variable write with a bare 403; check up front
     // so the caller gets a clear reason instead. Covers both create and update below.

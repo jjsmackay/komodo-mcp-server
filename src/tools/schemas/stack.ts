@@ -122,6 +122,27 @@ export const stackActionInputSchema = z.object({
  * Flat schema so MCP Inspector renders the form. The handler enforces
  * `name` for create and `stack` for update at runtime.
  */
+/** One literal replacement applied server-side to a stored text field. */
+const textEditSchema = z.object({
+  old_string: z
+    .string()
+    .min(1)
+    .describe("Exact text to find in the stored field. Must match exactly once. Masked lines cannot be used."),
+  new_string: z.string().describe("Text to put in its place"),
+});
+
+const stackEditsSchema = z
+  .object({
+    environment: z.array(textEditSchema).min(1).max(50).optional().describe("Edits to the stack environment (.env)"),
+    file_contents: z.array(textEditSchema).min(1).max(50).optional().describe("Edits to the compose file contents"),
+  })
+  .describe(
+    "action='update' only. Literal replacements applied, in order, to the STORED text on the server. Use this " +
+      "instead of `config.environment` / `config.file_contents` whenever the field shows masked (**********) " +
+      "lines: those lines stay exactly as stored. To add a line, replace a neighbouring line with itself plus " +
+      "the new line.",
+  );
+
 export const stackApplyInputSchema = z.object({
   action: z.enum(["create", "update"]).describe("'create' to register a new stack, 'update' to PATCH an existing one"),
   name: resourceNameSchema.optional().describe("Required when action='create' — unique name for the new stack"),
@@ -130,6 +151,7 @@ export const stackApplyInputSchema = z.object({
     .optional()
     .describe("Convenience field for action='create' — target server (mirrors `config.server_id`)"),
   config: stackConfigSchema.optional().describe(CONFIG_DESCRIPTIONS.STACK_CONFIG_PARTIAL),
+  edits: stackEditsSchema.optional(),
 });
 
 // ============================================================================

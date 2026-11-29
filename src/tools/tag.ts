@@ -22,6 +22,7 @@ import { ToolCategories, ToolScopes } from "../config/index.js";
 import { AppErrorFactory } from "../errors/index.js";
 import {
   requireClient,
+  assertNoRedactionMarker,
   recordAffected,
   requireDestructiveConfirmation,
   wrapApiCall,
@@ -129,6 +130,7 @@ export const applyTagTool = defineTool({
   _meta: { category: ToolCategories.TAG },
   requiredScopes: [ToolScopes.ADMIN],
   handler: async (args, { abortSignal }) => {
+    assertNoRedactionMarker(args);
     const komodo = requireClient();
     recordAffected("Tag", args.tag ?? args.name ?? "<new>");
     if (args.action === "create") {

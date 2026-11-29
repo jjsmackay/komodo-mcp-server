@@ -19,6 +19,7 @@ import { ToolCategories, ToolScopes, config } from "../config/index.js";
 import { AppErrorFactory } from "../errors/index.js";
 import {
   requireClient,
+  assertNoRedactionMarker,
   requireKomodoPermission,
   requireKomodoCreatePermission,
   requireDestructiveConfirmation,
@@ -184,6 +185,7 @@ export const applyProcedureTool = defineTool({
   _meta: { category: ToolCategories.PROCEDURE },
   requiredScopes: [ToolScopes.ADMIN],
   handler: async (args, { abortSignal }) => {
+    assertNoRedactionMarker(args);
     const komodo = requireClient();
     if (args.action === "create") {
       requireKomodoCreatePermission("Procedure");

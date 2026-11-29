@@ -19,6 +19,8 @@ import { PARAM_DESCRIPTIONS, ToolCategories, ToolScopes, config } from "../confi
 import { AppErrorFactory } from "../errors/index.js";
 import {
   requireClient,
+  assertNoRedactionMarker,
+  applyTextEdits,
   requireKomodoPermission,
   requireKomodoCreatePermission,
   requireDestructiveConfirmation,
@@ -50,6 +52,9 @@ import {
 } from "./schemas/index.js";
 
 type StackListItem = Types.StackListItem;
+
+/** Stack text fields that `komodo_stack_apply` can edit server-side via `edits`. */
+const STACK_EDITABLE_TEXT_FIELDS = ["environment", "file_contents"] as const;
 
 // NOTE: The post-interpolation deploy artifacts (`deployed_config`,
 // `deployed_contents` — `[[variable.x]]` already expanded to real values) are
@@ -131,6 +136,8 @@ export const applyStackTool = defineTool({
     'action="create": new stack. Required: name. Recommended: server_id (Compose) or swarm_id (Swarm).',
     'action="update": existing stack (`stack` required). Only fields in `config` change.',
     "File source on create: file_contents | repo+branch | files_on_host.",
+    "Secret-looking lines in `environment` / `file_contents` read back masked (**********); a write containing the " +
+      "mask is refused. To change those fields on an existing stack use `edits` (server-side find/replace).",
   ].join("\n"),
   input: stackApplyInputSchema,
   output: applyResultSchema,
@@ -138,8 +145,12 @@ export const applyStackTool = defineTool({
   _meta: { category: ToolCategories.STACK },
   requiredScopes: [ToolScopes.ADMIN],
   handler: async (args, { abortSignal }) => {
+    assertNoRedactionMarker(args);
     const komodo = requireClient();
     if (args.action === "create") {
+      if (args.edits) {
+        throw AppErrorFactory.validation.custom("`edits` applies to action='update' only.", "edits");
+      }
       requireKomodoCreatePermission("Stack");
       if (!args.name) throw AppErrorFactory.validation.fieldRequired("name");
       const name = args.name;
@@ -156,18 +167,40 @@ export const applyStackTool = defineTool({
     if (!args.stack) throw AppErrorFactory.validation.fieldRequired("stack");
     await requireKomodoPermission({ type: "Stack", id: args.stack }, Types.PermissionLevel.Write);
     const stackId = args.stack;
+    const stackConfig: Record<string, unknown> = { ...args.config };
+    const edited: string[] = [];
+    if (args.edits) {
+      // Apply the edits to the real stored text, so masked lines are never resent by the client.
+      const current = await wrapApiCall(
+        "getStack",
+        () => komodo.client.read("GetStack", { stack: stackId }),
+        abortSignal,
+      );
+      for (const field of STACK_EDITABLE_TEXT_FIELDS) {
+        const edits = args.edits[field];
+        if (!edits) continue;
+        if (field in stackConfig) {
+          throw AppErrorFactory.validation.custom(
+            `Provide either config.${field} or edits.${field}, not both.`,
+            `edits.${field}`,
+          );
+        }
+        stackConfig[field] = applyTextEdits(current.config?.[field] ?? "", edits, field);
+        edited.push(`${field} (${edits.length})`);
+      }
+    }
     const result = await wrapApiCall(
       "updateStack",
-      // @type-variance — Zod-inferred optional fields (`T | undefined`) → SDK `Partial<StackConfig>` (`T`).
       () =>
         komodo.client.write("UpdateStack", {
           id: stackId,
-          config: args.config as Types._PartialStackConfig,
+          config: stackConfig,
         }),
       abortSignal,
     );
     const built = buildApplyResult("update", "stack", stackId, result);
-    return structured(built.payload, { text: built.text });
+    const text = edited.length ? `${built.text}\n\nServer-side edits applied: ${edited.join(", ")}.` : built.text;
+    return structured(built.payload, { text });
   },
 });
 
