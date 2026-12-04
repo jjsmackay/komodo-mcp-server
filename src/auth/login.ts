@@ -111,8 +111,10 @@ function renderSelectionPage(
 
   const divider = hasLocal && hasProviders ? `<div class="divider my-4"><span>or</span></div>` : "";
 
+  // Post to <authorize path>/local so an MCP_BASE_URL path prefix carries through.
+  const localFormAction = `${originalUrl.split("?")[0]}/local`;
   const localFormHtml = localForm
-    ? `<form method="POST" action="/authorize/local" novalidate>
+    ? `<form method="POST" action="${escapeHtml(localFormAction)}" novalidate>
         <input type="hidden" name="redirect_uri"  value="${escapeHtml(localForm.redirectUri)}">
         <input type="hidden" name="state"          value="${escapeHtml(localForm.state)}">
         <input type="hidden" name="code_challenge" value="${escapeHtml(localForm.codeChallenge)}">

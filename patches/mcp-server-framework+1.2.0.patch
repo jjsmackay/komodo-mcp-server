@@ -1,0 +1,190 @@
+diff --git a/node_modules/mcp-server-framework/build/server/auth/login.js b/node_modules/mcp-server-framework/build/server/auth/login.js
+index 5f2753b..f91a9cb 100644
+--- a/node_modules/mcp-server-framework/build/server/auth/login.js
++++ b/node_modules/mcp-server-framework/build/server/auth/login.js
+@@ -61,7 +61,7 @@ export function renderSelectionPage(originalUrl, providers, localForm, error) {
+         : "";
+     const divider = hasLocal && hasProviders ? `<div class="divider"><span>or</span></div>` : "";
+     const localFormHtml = localForm
+-        ? `<form method="POST" action="/authorize/local" novalidate>
++        ? `<form method="POST" action="${escapeHtml(`${originalUrl.split("?")[0]}/local`)}" novalidate>
+         <input type="hidden" name="redirect_uri"  value="${escapeHtml(localForm.redirectUri)}">
+         <input type="hidden" name="state"          value="${escapeHtml(localForm.state)}">
+         <input type="hidden" name="code_challenge" value="${escapeHtml(localForm.codeChallenge)}">
+diff --git a/node_modules/mcp-server-framework/build/server/auth/oauth/core.js b/node_modules/mcp-server-framework/build/server/auth/oauth/core.js
+index cb868b4..1f6e69a 100644
+--- a/node_modules/mcp-server-framework/build/server/auth/oauth/core.js
++++ b/node_modules/mcp-server-framework/build/server/auth/oauth/core.js
+@@ -338,9 +338,12 @@ export function createOAuthProviderCore(serverCallbackUrl, providers, options =
+             const redirectUri = str(body["redirect_uri"]);
+             const state = str(body["state"]) ?? "";
+             const codeChallenge = str(body["code_challenge"]) ?? "";
+-            const rawAuthorizeUrl = str(body["authorize_url"]) ?? "/authorize";
++            // This handler is mounted at <base>/authorize/local; strip "/local" so the default
++            // keeps any MCP_BASE_URL path prefix.
++            const defaultAuthorizeUrl = req.originalUrl.split("?")[0].replace(/\/local$/, "");
++            const rawAuthorizeUrl = str(body["authorize_url"]) ?? defaultAuthorizeUrl;
+             const isSafeLocalPath = rawAuthorizeUrl.startsWith("/") && !rawAuthorizeUrl.startsWith("//") && !rawAuthorizeUrl.startsWith("/\\");
+-            const authorizeUrl = isSafeLocalPath ? rawAuthorizeUrl : "/authorize";
++            const authorizeUrl = isSafeLocalPath ? rawAuthorizeUrl : defaultAuthorizeUrl;
+             if (!redirectUri) {
+                 res.status(400).send("Missing redirect URI");
+                 return;
+diff --git a/node_modules/mcp-server-framework/build/server/http/express-app.js b/node_modules/mcp-server-framework/build/server/http/express-app.js
+index 197cbaf..339a9c6 100644
+--- a/node_modules/mcp-server-framework/build/server/http/express-app.js
++++ b/node_modules/mcp-server-framework/build/server/http/express-app.js
+@@ -9,6 +9,7 @@ import { createStreamableHttpRouter } from "../routes/streamable-http-router.js"
+ import { createSseRouter, isSseEnabled, getSseSessionCount } from "../routes/sse-router.js";
+ import { SseRequestHandler } from "../transport/sse/handler.js";
+ import { TRANSPORT_LOG_COMPONENTS, TRANSPORT_ROUTES, MCP_HEADERS, SESSION_ID_QUERY_PARAMS, } from "../transport/constants.js";
++import { getFrameworkConfig } from "../../config/index.js";
+ const logger = baseLogger.child({
+     component: TRANSPORT_LOG_COMPONENTS.HTTP_SERVER,
+ });
+@@ -146,6 +147,43 @@ function isValidRedirectUri(uri) {
+     return parsed.protocol === "https:";
+ }
+ const MAX_REDIRECT_URIS_PER_CLIENT = 20;
++// Path prefix support: MCP_BASE_URL may carry a path (https://host/app/client). Requests
++// under that path are rewritten to the root-relative routes below, so every route keeps
++// its existing definition. At the bare root only operational probes and the RFC 8414 /
++// RFC 9728 path-insertion discovery URLs for this prefix are answered; the rest is 404.
++const WELL_KNOWN_DISCOVERY_ROOTS = [
++    "/.well-known/oauth-protected-resource",
++    "/.well-known/oauth-authorization-server",
++    "/.well-known/openid-configuration",
++];
++const ROOT_OPERATIONAL_ROUTES = new Set([TRANSPORT_ROUTES.HEALTH, TRANSPORT_ROUTES.READY, TRANSPORT_ROUTES.METRICS]);
++export function resolveBasePath(baseUrl) {
++    if (!baseUrl)
++        return "";
++    try {
++        return new URL(baseUrl).pathname.replace(/\/+$/, "");
++    }
++    catch {
++        return "";
++    }
++}
++function createBasePathMiddleware(basePath) {
++    return (req, res, next) => {
++        const queryStart = req.url.indexOf("?");
++        const path = queryStart === -1 ? req.url : req.url.slice(0, queryStart);
++        if (path === basePath || path.startsWith(`${basePath}/`)) {
++            req.url = (path.slice(basePath.length) || "/") + (queryStart === -1 ? "" : req.url.slice(queryStart));
++            next();
++            return;
++        }
++        if (ROOT_OPERATIONAL_ROUTES.has(path) ||
++            WELL_KNOWN_DISCOVERY_ROOTS.some((root) => path === `${root}${basePath}` || path.startsWith(`${root}${basePath}/`))) {
++            next();
++            return;
++        }
++        res.status(404).end();
++    };
++}
+ function createClientAutoRegistration(provider) {
+     return async (req, _res, next) => {
+         try {
+@@ -200,7 +238,7 @@ function setupMcpRoutes(app, sessionFactory, sessionManager, options) {
+         }
+         const useCustomHeader = headerName !== undefined && headerName !== "" && !isFullOAuthProvider(provider);
+         const resourceMetadataUrl = !useCustomHeader && isFullOAuthProvider(provider) && options.auth.issuerUrl
+-            ? `${options.auth.issuerUrl.origin}/.well-known/oauth-protected-resource`
++            ? `${options.auth.issuerUrl.href.replace(/\/+$/, "")}/.well-known/oauth-protected-resource`
+             : undefined;
+         sharedAuthMiddleware = createAuthMiddleware({
+             provider,
+@@ -249,6 +287,11 @@ export function createExpressApp(sessionFactory, sessionManager, options) {
+     if (options?.trustProxy !== undefined) {
+         app.set("trust proxy", options.trustProxy);
+     }
++    const basePath = resolveBasePath(getFrameworkConfig().MCP_BASE_URL);
++    if (basePath) {
++        logger.info("Serving under base path %s", basePath);
++        app.use(createBasePathMiddleware(basePath));
++    }
+     app.use(apiAccessLog);
+     setupSecurityMiddleware(app, options);
+     if (options?.auth && options.auth.enabled !== false && isFullOAuthProvider(options.auth.provider)) {
+diff --git a/node_modules/mcp-server-framework/build/server/routes/oauth-router.js b/node_modules/mcp-server-framework/build/server/routes/oauth-router.js
+index 156ca7c..27039e1 100644
+--- a/node_modules/mcp-server-framework/build/server/routes/oauth-router.js
++++ b/node_modules/mcp-server-framework/build/server/routes/oauth-router.js
+@@ -1,8 +1,15 @@
+-import { mcpAuthRouter } from "@modelcontextprotocol/sdk/server/auth/router.js";
++import express from "express";
++import { mcpAuthRouter, createOAuthMetadata } from "@modelcontextprotocol/sdk/server/auth/router.js";
++import { authorizationHandler } from "@modelcontextprotocol/sdk/server/auth/handlers/authorize.js";
++import { tokenHandler } from "@modelcontextprotocol/sdk/server/auth/handlers/token.js";
++import { clientRegistrationHandler } from "@modelcontextprotocol/sdk/server/auth/handlers/register.js";
++import { revocationHandler } from "@modelcontextprotocol/sdk/server/auth/handlers/revoke.js";
++import { metadataHandler } from "@modelcontextprotocol/sdk/server/auth/handlers/metadata.js";
+ import { logger as baseLogger } from "../../logger/index.js";
+ const LOG_COMPONENT = "oauth-router";
+ const LogMessages = {
+     MOUNTED: "OAuth router mounted",
++    MOUNTED_PREFIXED: "OAuth router mounted with issuer %s",
+ };
+ const logger = baseLogger.child({ component: LOG_COMPONENT });
+ export function createOAuthRouter(options) {
+@@ -12,6 +19,59 @@ export function createOAuthRouter(options) {
+         issuerUrl,
+         ...(scopesSupported && { scopesSupported: [...scopesSupported] }),
+     };
++    const basePath = issuerUrl.pathname.replace(/\/+$/, "");
++    if (basePath) {
++        logger.info(LogMessages.MOUNTED_PREFIXED, issuerUrl.href);
++        return createPrefixedOAuthRouter(routerOptions, basePath);
++    }
+     logger.info(LogMessages.MOUNTED);
+     return mcpAuthRouter(routerOptions);
+ }
++// The SDK builds endpoint URLs as new URL("/authorize", issuer), which drops any issuer path.
++// With a path-bearing issuer (https://host/app/client) the endpoints, issuer and resource all
++// keep the prefix. Routes are registered root-relative: the base-path middleware in
++// express-app has already stripped the prefix by the time a request reaches this router.
++function createPrefixedOAuthRouter(options, basePath) {
++    const { provider } = options;
++    const issuer = options.issuerUrl.href.replace(/\/+$/, "");
++    const sdkMetadata = createOAuthMetadata(options);
++    const metadata = {
++        ...sdkMetadata,
++        issuer,
++        authorization_endpoint: `${issuer}/authorize`,
++        token_endpoint: `${issuer}/token`,
++        registration_endpoint: sdkMetadata.registration_endpoint ? `${issuer}/register` : undefined,
++        revocation_endpoint: sdkMetadata.revocation_endpoint ? `${issuer}/revoke` : undefined,
++    };
++    const protectedResourceMetadata = {
++        resource: issuer,
++        authorization_servers: [issuer],
++        scopes_supported: options.scopesSupported,
++    };
++    const router = express.Router();
++    router.use("/authorize", authorizationHandler({ provider }));
++    router.use("/token", tokenHandler({ provider }));
++    if (metadata.registration_endpoint) {
++        router.use("/register", clientRegistrationHandler({ clientsStore: provider.clientsStore }));
++    }
++    if (metadata.revocation_endpoint) {
++        router.use("/revoke", revocationHandler({ provider }));
++    }
++    // Authorization server metadata: path-appended (<prefix>/.well-known/...) and
++    // path-inserted (/.well-known/.../<prefix>) forms of both RFC 8414 and OIDC discovery.
++    // metadataHandler answers only its own mount point, so each path gets its own mount,
++    // longest first: a shorter mount would otherwise swallow the longer path.
++    const asMetadata = metadataHandler(metadata);
++    for (const root of ["/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"]) {
++        router.use(`${root}${basePath}`, asMetadata);
++        router.use(root, asMetadata);
++    }
++    // Protected resource metadata (RFC 9728): the 401 points at <prefix>/.well-known/...;
++    // clients that probe first use the path-inserted form for the resource or the MCP endpoint.
++    const prmRoot = "/.well-known/oauth-protected-resource";
++    const prMetadata = metadataHandler(protectedResourceMetadata);
++    for (const path of [`${prmRoot}${basePath}/mcp`, `${prmRoot}${basePath}`, prmRoot]) {
++        router.use(path, prMetadata);
++    }
++    return router;
++}

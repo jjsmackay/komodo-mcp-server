@@ -203,7 +203,7 @@ Controls how the MCP server communicates with clients.
 | `MCP_TRANSPORT` | `transport.mode` | `stdio` | Transport mode: `stdio`, `http`, or `https` |
 | `MCP_PORT` | `transport.port` | `8000` | HTTP/HTTPS listen port |
 | `MCP_BIND_HOST` | `transport.host` | `127.0.0.1` | Bind address (`0.0.0.0` for all interfaces) |
-| `MCP_BASE_URL` | `transport.base_url` | *(derived)* | Public URL behind a proxy/domain (OAuth redirects, metadata URL, trusted host) |
+| `MCP_BASE_URL` | `transport.base_url` | *(derived)* | Public URL behind a proxy/domain (OAuth redirects, metadata URL, trusted host). A path in it (`https://host/komodo/prod`) serves every route under that prefix (patched framework, see `patches/`) |
 | `MCP_LEGACY_SSE_ENABLED` | `transport.sse_enabled` | `false` | Enable legacy SSE transport (protocol 2024-11-05) |
 | `MCP_JSON_RESPONSE` | `transport.json_response` | `false` | Prefer JSON over SSE for non-streaming responses |
 | `MCP_STATELESS` | `transport.stateless` | `false` | Stateless HTTP mode (no session IDs; `GET`/`DELETE` return 405) — for load-balanced/serverless setups |

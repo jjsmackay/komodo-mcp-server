@@ -27,11 +27,13 @@ RUN apk upgrade --no-cache
 
 WORKDIR /app
 
-# Copy package files first (better layer caching)
+# Copy package files first (better layer caching), plus patches/ for patch-package
 COPY package*.json ./
+COPY patches/ ./patches/
 
-# Install all dependencies (including devDependencies for TypeScript build)
-RUN npm ci
+# Install all dependencies (including devDependencies for TypeScript build), then
+# apply patches/ explicitly: .npmrc sets ignore-scripts, so no postinstall hook runs.
+RUN npm ci && npm run patch
 
 # Copy only necessary source files for build (optimizes layer caching)
 COPY tsconfig*.json ./
@@ -63,7 +65,8 @@ USER node
 # Pre-install dependencies (preserved in anonymous volume by devcontainer).
 # Runs as node user so node_modules has correct ownership for postCreateCommand.
 COPY --chown=node:node package*.json ./
-RUN npm ci
+COPY --chown=node:node patches/ ./patches/
+RUN npm ci && npm run patch
 
 # Environment variables for development
 ENV NODE_ENV=development
